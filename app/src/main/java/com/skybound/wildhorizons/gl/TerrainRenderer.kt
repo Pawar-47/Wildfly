@@ -82,8 +82,8 @@ class TerrainRenderer(
 
     private fun buildChunk(data: ChunkData, lod: ChunkLod): ChunkMeshes {
         val resolution = when (lod) {
-            ChunkLod.NEAR -> 40
-            ChunkLod.MID -> 20
+            ChunkLod.NEAR -> 34
+            ChunkLod.MID -> 18
             ChunkLod.FAR -> 9
         }
         val terrain = buildTerrain(data, resolution)
