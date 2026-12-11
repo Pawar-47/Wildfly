@@ -1580,7 +1580,9 @@ class GameOverlay(context: Context) : View(context) {
         canvas.drawRoundRect(r, radius, radius, paint)
     }
 
-    private fun opaque(color: Int): Int = color or 0xFF000000.toInt()
+    /** 0xRRGGBB literals carry a zero alpha; give them an opaque alpha instead. */
+    private fun opaque(color: Int): Int =
+        if ((color ushr 24) == 0) color or 0xFF000000.toInt() else color
 
     private fun text(
         value: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align
