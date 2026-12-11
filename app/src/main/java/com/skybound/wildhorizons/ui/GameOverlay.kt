@@ -268,7 +268,7 @@ class GameOverlay(context: Context) : View(context) {
         drawHeader(canvas, g, margin, headerH)
 
         // readable card behind the scrolling list
-        paint.color = Color.argb(176, 8, 18, 28)
+        paint.color = Color.argb(140, 8, 18, 28)
         canvas.drawRoundRect(
             RectF(dp(8f), headerH + dp(4f), w - dp(8f), h - dp(6f)),
             dp(16f), dp(16f), paint

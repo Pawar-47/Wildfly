@@ -571,7 +571,7 @@ class ChunkManager(private val worldGen: WorldGenerator) {
         onCreate: (ManagedChunk) -> Unit,
         onLodChange: (ManagedChunk) -> Unit,
         onUnload: (String) -> Unit,
-        maxNewChunksPerFrame: Int = 3
+        maxNewChunksPerFrame: Int = 1
     ) {
         frameCounter++
         val centerCx = floor(playerX / CHUNK_SIZE).toInt()
