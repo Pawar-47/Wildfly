@@ -84,6 +84,8 @@ class SceneRenderer(
     private var glowSphere: Mesh? = null
     private val predatorRigs = LinkedHashMap<String, PredatorRig>()
     private var beacon: Mesh? = null
+    private var decoyGlow: GlowMesh? = null
+    private var companionGlow: GlowMesh? = null
 
     private var aPos = 0
     private var aNormal = 0
@@ -159,6 +161,9 @@ class SceneRenderer(
         glowSphere = MeshBuilder().apply {
             sphere(0f, 0f, 0f, 1f, 1f, 1f, 0xfff3d6, 4, 6)
         }.build(program.program)
+
+        decoyGlow = GlowMesh(program, 0xa78bfa, 0.9f, 2)
+        companionGlow = GlowMesh(program, 0x4ade80, 0.55f, 2)
 
         val finish = game.worldGen.finishLocation()
         beacon = MeshBuilder().apply {
@@ -294,6 +299,7 @@ class SceneRenderer(
         }
 
         drawPredators(program, dt)
+        drawSupportActors(program)
 
         // --- VFX ------------------------------------------------------------
         drainVfx(particleSystem)
@@ -447,6 +453,42 @@ class SceneRenderer(
         if (dt < 0f) Unit
     }
 
+    /** Phantom decoy mirage and the allied falcon summoned by Wingmate Assist. */
+    private fun drawSupportActors(program: ShaderProgram) {
+        val decoy = game.combatMgr.decoyPos
+        val decoyMesh = decoyGlow
+        if (decoy != null && decoyMesh != null) {
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, decoy[0], decoy[1], decoy[2])
+            val pulse = 1.1f + 0.15f * sin(elapsed * 6f)
+            Matrix.scaleM(model, 0, pulse, pulse * 0.7f, pulse)
+            program.setFloat("uEmissive", 0.85f)
+            decoyMesh.draw(program, model)
+            program.setFloat("uEmissive", 0f)
+        }
+
+        val companion = companionGlow
+        if (game.combatMgr.companionActiveTimer > 0f && companion != null) {
+            val s = game.flightController.state
+            val rightX = cos(s.heading)
+            val rightZ = -sin(s.heading)
+            val fwdX = -sin(s.heading)
+            val fwdZ = -cos(s.heading)
+            val bob = sin(elapsed * 7f) * 0.6f
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(
+                model, 0,
+                s.x + rightX * 3.2f + fwdX * 2.4f,
+                s.y + 0.8f + bob,
+                s.z + rightZ * 3.2f + fwdZ * 2.4f
+            )
+            Matrix.scaleM(model, 0, 1.2f, 0.6f, 1.2f)
+            program.setFloat("uEmissive", 0.75f)
+            companion.draw(program, model)
+            program.setFloat("uEmissive", 0f)
+        }
+    }
+
     private fun drainVfx(particles: ParticleSystem) {
         while (game.vfxQueue.isNotEmpty()) {
             val spawn = game.vfxQueue.removeAt(0)
@@ -540,6 +582,8 @@ class SceneRenderer(
         birdRig?.release()
         beacon?.release()
         glowSphere?.release()
+        decoyGlow?.release()
+        companionGlow?.release()
         for (rig in predatorRigs.values) rig.release()
         predatorRigs.clear()
     }
