@@ -1,0 +1,6 @@
+{
+  "name": "SKYBOUND: WILD HORIZONS",
+  "description": "Procedural 3D endless flying and aerial survival adventure across seven organic biomes with intelligent predators, evasive maneuvers, and bird progression.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
