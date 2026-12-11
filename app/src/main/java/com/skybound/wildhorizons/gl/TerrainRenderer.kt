@@ -193,6 +193,64 @@ class TerrainRenderer(
         for (prop in data.vegetation) {
             val tint = biomeFoliage(biome.id, prop.tint, blend)
             when (prop.variant) {
+                PropVariant.CACTUS -> {
+                    val cactus = 0x3f7d4a
+                    b.box(
+                        prop.x, prop.y + prop.trunkHeight * 0.5f, prop.z,
+                        prop.trunkRadius, prop.trunkHeight * 0.5f, prop.trunkRadius, cactus
+                    )
+                    b.box(
+                        prop.x + prop.trunkRadius * 1.6f, prop.y + prop.trunkHeight * 0.62f, prop.z,
+                        prop.trunkRadius * 0.9f, prop.trunkRadius * 0.5f, prop.trunkRadius * 0.9f,
+                        shade(cactus, 1.12f)
+                    )
+                    b.box(
+                        prop.x - prop.trunkRadius * 1.4f, prop.y + prop.trunkHeight * 0.78f, prop.z,
+                        prop.trunkRadius * 0.75f, prop.trunkRadius * 0.45f, prop.trunkRadius * 0.75f,
+                        shade(cactus, 0.94f)
+                    )
+                    b.sphere(
+                        prop.x, prop.y + prop.trunkHeight + prop.trunkRadius * 0.2f, prop.z,
+                        prop.trunkRadius * 0.9f, prop.trunkRadius * 0.6f, prop.trunkRadius * 0.9f,
+                        0xf472b6, 2, 4
+                    )
+                }
+                PropVariant.SHRUB -> {
+                    b.sphere(
+                        prop.x, prop.y + prop.crownRadius * 0.6f, prop.z,
+                        prop.crownRadius, prop.crownRadius * 0.72f, prop.crownRadius,
+                        tint, 3, 5
+                    )
+                    b.sphere(
+                        prop.x + prop.crownRadius * 0.5f, prop.y + prop.crownRadius * 0.4f,
+                        prop.z + prop.crownRadius * 0.3f,
+                        prop.crownRadius * 0.62f, prop.crownRadius * 0.5f, prop.crownRadius * 0.62f,
+                        shade(tint, 1.12f), 2, 4
+                    )
+                }
+                PropVariant.FLOWER -> {
+                    b.box(
+                        prop.x, prop.y + 0.22f * prop.scale, prop.z,
+                        0.03f, 0.24f * prop.scale, 0.03f, 0x4b7f3a
+                    )
+                    b.sphere(
+                        prop.x, prop.y + 0.52f * prop.scale, prop.z,
+                        0.17f * prop.scale, 0.13f * prop.scale, 0.17f * prop.scale,
+                        flowerColor(prop.tint), 3, 5
+                    )
+                }
+                PropVariant.GRASS -> {
+                    for (k in 0 until 3) {
+                        val a = prop.rotationY + k * 2.094f
+                        b.box(
+                            prop.x + kotlin.math.cos(a) * 0.2f,
+                            prop.y + 0.32f * prop.scale,
+                            prop.z + kotlin.math.sin(a) * 0.2f,
+                            0.05f, 0.34f * prop.scale, 0.05f,
+                            shade(tint, 1.18f)
+                        )
+                    }
+                }
                 PropVariant.BOULDER -> {
                     b.sphere(
                         prop.x, prop.y + prop.crownRadius * 0.45f, prop.z,
@@ -323,6 +381,16 @@ class TerrainRenderer(
         return b.build(program.program)
     }
 
+    /** Wildflower palette keyed off the prop's random tint. */
+    private fun flowerColor(tint: Float): Int = when {
+        tint < 0.2f -> 0xfacc15
+        tint < 0.4f -> 0xf472b6
+        tint < 0.6f -> 0xe879f9
+        tint < 0.75f -> 0xf8fafc
+        tint < 0.9f -> 0xfb923c
+        else -> 0x60a5fa
+    }
+
     /** Per-biome foliage palette: each biome reads as its own ecosystem. */
     private fun biomeFoliage(biomeId: BiomeId, tint: Float, blend: BiomeBlend): Int =
         when (biomeId) {
@@ -352,6 +420,25 @@ class TerrainRenderer(
         for (prop in data.vegetation) {
             val tint = biomeFoliage(biome.id, prop.tint, blend)
             when (prop.variant) {
+                PropVariant.CACTUS -> {
+                    b.box(
+                        prop.x, prop.y + prop.trunkHeight * 0.5f, prop.z,
+                        prop.trunkRadius, prop.trunkHeight * 0.5f, prop.trunkRadius, 0x3f7d4a
+                    )
+                }
+                PropVariant.SHRUB, PropVariant.GRASS -> {
+                    b.sphere(
+                        prop.x, prop.y + 0.28f * prop.scale, prop.z,
+                        prop.crownRadius, prop.crownRadius * 0.6f, prop.crownRadius, tint, 2, 4
+                    )
+                }
+                PropVariant.FLOWER -> {
+                    b.sphere(
+                        prop.x, prop.y + 0.4f * prop.scale, prop.z,
+                        0.18f * prop.scale, 0.14f * prop.scale, 0.18f * prop.scale,
+                        flowerColor(prop.tint), 2, 4
+                    )
+                }
                 PropVariant.BOULDER, PropVariant.ROCK_SPIRE, PropVariant.CRYSTAL -> {
                     b.cone(
                         prop.x, prop.y, prop.z,

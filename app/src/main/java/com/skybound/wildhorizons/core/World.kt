@@ -187,7 +187,10 @@ class BiomeManager {
 // World generation
 // ---------------------------------------------------------------------------
 
-enum class PropVariant { PINE, BROADLEAF, PALM, CRYSTAL, ROCK_SPIRE, AUTUMN_TREE, BOULDER }
+enum class PropVariant {
+    PINE, BROADLEAF, PALM, CRYSTAL, ROCK_SPIRE, AUTUMN_TREE, BOULDER,
+    CACTUS, SHRUB, FLOWER, GRASS
+}
 
 data class PropInstance(
     val x: Float,
@@ -321,7 +324,14 @@ class WorldGenerator(seed: Int, private val biomeManager: BiomeManager) {
         val riverBank = smoothstep(0.45f, 2.2f, riverDist)
         val riverCut = (1f - riverBank) * (if (blend.hasWater) 14.5f else 8.5f)
 
-        var h = terraced * (0.35f + 0.65f * riverBank) + micro - riverCut + 5.5f
+        // Large-scale landform mask: broad lowland plains and highland ranges,
+        // rather than uniformly noisy hills everywhere.
+        val macro = fbm2D(wx * 0.0016f, wz * 0.0016f, seed + 301, 2)
+        val macroFactor = 0.42f + (macro * 0.5f + 0.5f) * 1.35f
+
+        var h = (terraced * (0.35f + 0.65f * riverBank) + micro - riverCut + 5.5f) *
+            macroFactor
+        h = shapeBiome(blend.primary.id, h, blend, wx, wz, ridges, hills, continental)
 
         if (blend.hasWater && riverDist < 1.35f) {
             val centerMask = 1f - smoothstep(0.25f, 1.35f, riverDist)
@@ -354,6 +364,73 @@ class WorldGenerator(seed: Int, private val biomeManager: BiomeManager) {
         return h
     }
 
+    /**
+     * Biome landform shaping: every biome gets the silhouette it is known for —
+     * meadow plains, alpine ranges, mesas and canyons, island chains, gentle
+     * valleys, volcanic cones and floating plateaus.
+     */
+    private fun shapeBiome(
+        biomeId: BiomeId,
+        height: Float,
+        blend: BiomeBlend,
+        wx: Float,
+        wz: Float,
+        ridges: Float,
+        hills: Float,
+        continental: Float
+    ): Float {
+        var h = height
+        when (biomeId) {
+            BiomeId.EMERALD_FOREST -> {
+                // rolling meadows with broad flat pasture between the hills
+                val pasture = smoothstep(0.62f, 0.28f, ridges)
+                h = lerp(h, 6.5f + hills * 4.5f, pasture * 0.72f)
+                h += ridges * 10f
+            }
+            BiomeId.FROZEN_HIGHLANDS -> {
+                // tall sharp alpine ranges
+                val range = smoothstep(-0.1f, 0.5f, continental)
+                h = h * 0.85f + ridges * ridges * 46f * range + ridges * 12f - 3f
+            }
+            BiomeId.DESERT_CANYON -> {
+                // stepped mesas cut by deep canyons
+                val step = 8f
+                val quantised = kotlin.math.floor(h / step) * step +
+                    smoothstep(0.55f, 0.95f, (h / step) - kotlin.math.floor(h / step)) * step
+                val canyon = 1f - smoothstep(
+                    0.05f, 0.22f, kotlin.math.abs(fbm2D(wx * 0.0024f, wz * 0.0024f, seed + 57, 2))
+                )
+                h = lerp(h, quantised, 0.8f) - canyon * 20f
+            }
+            BiomeId.TROPICAL_ISLANDS -> {
+                // turquoise seas punctuated by steep island chains
+                val island = fbm2D(wx * 0.0055f, wz * 0.0055f, seed + 611, 3)
+                val land = smoothstep(-0.08f, 0.22f, island)
+                h = lerp(blend.waterLevel - 9f, 8f + ridges * 22f + hills * 5f, land)
+            }
+            BiomeId.AUTUMN_VALLEY -> {
+                // sheltered terraced valley floors
+                val valley = smoothstep(0.58f, 0.22f, ridges)
+                h = lerp(h, 5f + hills * 5f, valley * 0.68f)
+                h += ridges * 12f
+            }
+            BiomeId.VOLCANIC_LANDS -> {
+                // basalt cones and fissured slopes
+                h = h * 1.12f + ridges * ridges * 34f - 4f
+                val fissure = 1f - smoothstep(
+                    0.04f, 0.14f, kotlin.math.abs(fbm2D(wx * 0.0038f, wz * 0.0038f, seed + 88, 2))
+                )
+                h -= fissure * 12f
+            }
+            BiomeId.SKY_KINGDOM -> {
+                // suspended plateaus with sheer cliff edges
+                val plateau = smoothstep(0.05f, 0.3f, ridges)
+                h = lerp(-20f, 16f + ridges * 26f, plateau)
+            }
+        }
+        return h
+    }
+
     fun generateChunkData(cx: Int, cz: Int, vegetationDensity: Float = 1f): ChunkData {
         val worldX = cx * CHUNK_SIZE
         val worldZ = cz * CHUNK_SIZE
@@ -380,13 +457,25 @@ class WorldGenerator(seed: Int, private val biomeManager: BiomeManager) {
         val distFinish = hypot(centerX - finishX, centerZ - finishZ)
         val isFinishChunk = distFinish <= CHUNK_SIZE * 0.85f
 
-        // 1. Forests, riverside boulders and cliff spires (respecting waterlines & cliffs)
-        val propCount = (56f * clamp(vegetationDensity, 0.3f, 1f)).toInt()
-        for (i in 0 until propCount) {
+        // 1. Trees grow in groves instead of an even carpet
+        val groveCount = (52f * clamp(vegetationDensity, 0.3f, 1f)).toInt()
+        val groveThreshold = when (biome.id) {
+            BiomeId.EMERALD_FOREST -> -0.30f
+            BiomeId.AUTUMN_VALLEY -> -0.26f
+            BiomeId.TROPICAL_ISLANDS -> -0.15f
+            BiomeId.FROZEN_HIGHLANDS -> -0.05f
+            BiomeId.SKY_KINGDOM -> -0.10f
+            BiomeId.VOLCANIC_LANDS -> 0.05f
+            BiomeId.DESERT_CANYON -> 0.22f
+        }
+        for (i in 0 until groveCount) {
             val px = worldX + rng.next() * CHUNK_SIZE
             val pz = worldZ + rng.next() * CHUNK_SIZE
 
             if (hypot(px - finishX, pz - finishZ) < 34f) continue
+
+            val grove = fbm2D(px * 0.0055f, pz * 0.0055f, seed + 811, 2)
+            if (grove < groveThreshold) continue
 
             val py = sampleTerrainHeight(px, pz)
             if (biome.hasWater && py < blend.waterLevel - 0.15f) continue
@@ -400,7 +489,7 @@ class WorldGenerator(seed: Int, private val biomeManager: BiomeManager) {
             val isHighCrag = py > 28f || slope > 0.72f
 
             var variant = PropVariant.PINE
-            if (isShoreline || rng.next() < 0.18f) {
+            if (isShoreline || rng.next() < 0.12f) {
                 variant = PropVariant.BOULDER
             } else if (isHighCrag) {
                 variant = if (rng.next() > 0.45f) PropVariant.ROCK_SPIRE else PropVariant.BOULDER
@@ -408,21 +497,20 @@ class WorldGenerator(seed: Int, private val biomeManager: BiomeManager) {
                 BiomeId.EMERALD_FOREST -> variant =
                     if (rng.next() > 0.35f) PropVariant.PINE else PropVariant.BROADLEAF
                 BiomeId.FROZEN_HIGHLANDS -> variant =
-                    if (rng.next() > 0.28f) PropVariant.PINE else PropVariant.ROCK_SPIRE
-                BiomeId.DESERT_CANYON -> variant =
-                    if (rng.next() > 0.35f) PropVariant.ROCK_SPIRE else PropVariant.BOULDER
+                    if (rng.next() > 0.2f) PropVariant.PINE else PropVariant.ROCK_SPIRE
+                BiomeId.DESERT_CANYON -> variant = PropVariant.CACTUS
                 BiomeId.TROPICAL_ISLANDS -> variant =
-                    if (rng.next() > 0.3f) PropVariant.PALM else PropVariant.BROADLEAF
+                    if (rng.next() > 0.25f) PropVariant.PALM else PropVariant.BROADLEAF
                 BiomeId.AUTUMN_VALLEY -> variant =
-                    if (rng.next() > 0.2f) PropVariant.AUTUMN_TREE else PropVariant.BROADLEAF
+                    if (rng.next() > 0.18f) PropVariant.AUTUMN_TREE else PropVariant.BROADLEAF
                 BiomeId.VOLCANIC_LANDS -> variant =
-                    if (rng.next() > 0.35f) PropVariant.ROCK_SPIRE else PropVariant.BOULDER
+                    if (rng.next() > 0.45f) PropVariant.ROCK_SPIRE else PropVariant.BOULDER
                 BiomeId.SKY_KINGDOM -> variant =
                     if (rng.next() > 0.4f) PropVariant.CRYSTAL else PropVariant.BROADLEAF
             }
 
-            val scale = if (variant == PropVariant.BOULDER) 0.75f + rng.next() * 1.45f
-            else 0.9f + rng.next() * 1.0f
+            val scale = if (variant == PropVariant.BOULDER) 0.9f + rng.next() * 1.6f
+            else 1.25f + rng.next() * 1.15f
 
             var trunkHeight = 5.2f * scale
             var trunkRadius = 0.45f * scale
@@ -430,6 +518,12 @@ class WorldGenerator(seed: Int, private val biomeManager: BiomeManager) {
             var crownRadius = 2.45f * scale
 
             when (variant) {
+                PropVariant.CACTUS -> {
+                    trunkHeight = 3.4f * scale
+                    trunkRadius = 0.42f * scale
+                    crownYOffset = 3.2f * scale
+                    crownRadius = 0.62f * scale
+                }
                 PropVariant.BOULDER -> {
                     trunkHeight = 0f; trunkRadius = 0f
                     crownYOffset = 0.85f * scale; crownRadius = 1.65f * scale
@@ -459,7 +553,50 @@ class WorldGenerator(seed: Int, private val biomeManager: BiomeManager) {
             )
         }
 
-        // 2. Natural hollow mountain caves embedded into ridges and passes
+        // 2. Understory: flowers, shrubs, grass tufts and desert scrub
+        val underCount = (80f * clamp(vegetationDensity, 0.3f, 1f)).toInt()
+        for (i in 0 until underCount) {
+            val px = worldX + rng.next() * CHUNK_SIZE
+            val pz = worldZ + rng.next() * CHUNK_SIZE
+            if (hypot(px - finishX, pz - finishZ) < 24f) continue
+
+            val py = sampleTerrainHeight(px, pz)
+            if (biome.hasWater && py < blend.waterLevel + 0.1f) continue
+            if (py < -14f) continue
+            if (sampleTerrainSlope(px, pz) > 0.85f) continue
+
+            val variant = when (biome.id) {
+                BiomeId.EMERALD_FOREST ->
+                    if (rng.next() > 0.45f) PropVariant.FLOWER else PropVariant.GRASS
+                BiomeId.FROZEN_HIGHLANDS ->
+                    if (rng.next() > 0.78f) PropVariant.FLOWER else PropVariant.SHRUB
+                BiomeId.DESERT_CANYON ->
+                    if (rng.next() > 0.7f) PropVariant.SHRUB else PropVariant.CACTUS
+                BiomeId.TROPICAL_ISLANDS ->
+                    if (rng.next() > 0.4f) PropVariant.FLOWER else PropVariant.GRASS
+                BiomeId.AUTUMN_VALLEY ->
+                    if (rng.next() > 0.5f) PropVariant.FLOWER else PropVariant.SHRUB
+                BiomeId.VOLCANIC_LANDS -> PropVariant.SHRUB
+                BiomeId.SKY_KINGDOM ->
+                    if (rng.next() > 0.5f) PropVariant.FLOWER else PropVariant.GRASS
+            }
+
+            val scale = 0.75f + rng.next() * 0.85f
+            val isCactus = variant == PropVariant.CACTUS
+            data.vegetation.add(
+                PropInstance(
+                    x = px, y = py - 0.12f, z = pz, scale = scale,
+                    rotationY = rng.next() * 2f * PI.toFloat(), variant = variant,
+                    tint = rng.next(),
+                    trunkHeight = if (isCactus) 1.6f * scale else 0f,
+                    trunkRadius = if (isCactus) 0.3f * scale else 0f,
+                    crownYOffset = if (isCactus) 1.5f * scale else 0.3f * scale,
+                    crownRadius = if (isCactus) 0.4f * scale else 0.45f * scale
+                )
+            )
+        }
+
+        // 3. Natural hollow mountain caves embedded into ridges and passes
         if (hypot(centerX, centerZ) > 120f && !isFinishChunk && rng.next() > 0.68f) {
             val caveX = worldX + CHUNK_SIZE * (0.3f + rng.next() * 0.4f)
             val caveZ = worldZ + CHUNK_SIZE * (0.3f + rng.next() * 0.4f)
