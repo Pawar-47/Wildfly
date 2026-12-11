@@ -31,7 +31,8 @@ jobs:
 
       - name: Show compile errors
         if: failure()
-        run: grep -nE "^e: |^w: .*error|error:|FAILURE: |What went wrong" build.log | head -n 120 || true
+        run: |
+          grep -nE '^e: |error:|FAILURE: |What went wrong' build.log | head -n 120 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
