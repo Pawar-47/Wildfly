@@ -43,6 +43,7 @@ class BirdRig(
     private val crest: Mesh?
     private val collar: Mesh?
     private val ribbon: Mesh?
+    private val speciesExtras: Mesh?
 
     var primaryColor: Int = customization.primary
         private set
@@ -129,6 +130,34 @@ class BirdRig(
             box(-0.14f, 0f, 1.1f, 0.05f, 0.012f, 0.22f, 0xe879f9)
             box(0.14f, 0f, 1.1f, 0.05f, 0.012f, 0.22f, 0xe879f9)
         }.build(prog) else null
+
+        // Species-specific silhouette details
+        speciesExtras = when (species.id) {
+            BirdId.HUMMINGBIRD -> MeshBuilder().apply {
+                box(0f, 0.08f, -1.02f, 0.03f, 0.03f, 0.24f, 0xf5d47a)
+                box(0f, 0.02f, -0.22f, 0.12f, 0.1f, 0.28f, shade(secondary, 1.18f))
+            }.build(prog)
+            BirdId.EAGLE -> MeshBuilder().apply {
+                box(-0.36f, 0.02f, -0.12f, 0.18f, 0.06f, 0.34f, shade(secondary, 0.9f))
+                box(0.36f, 0.02f, -0.12f, 0.18f, 0.06f, 0.34f, shade(secondary, 0.9f))
+                box(0f, 0.06f, -0.88f, 0.08f, 0.06f, 0.14f, 0xd9a03a)
+            }.build(prog)
+            BirdId.OWL -> MeshBuilder().apply {
+                sphere(0f, 0.12f, -0.74f, 0.245f, 0.225f, 0.06f, shade(primary, 1.16f), 3, 6)
+                box(-0.17f, 0.13f, -0.79f, 0.05f, 0.04f, 0.03f, 0x111827)
+                box(0.17f, 0.13f, -0.79f, 0.05f, 0.04f, 0.03f, 0x111827)
+            }.build(prog)
+            BirdId.PARROT -> MeshBuilder().apply {
+                box(0f, 0.04f, -0.94f, 0.06f, 0.1f, 0.13f, 0xfacc15)
+                box(0f, 0.2f, -0.62f, 0.12f, 0.06f, 0.16f, 0x3b82f6)
+            }.build(prog)
+            BirdId.PHOENIX -> MeshBuilder().apply {
+                box(-0.1f, 0f, 1.24f, 0.05f, 0.02f, 0.44f, 0xf97316)
+                box(0.1f, 0f, 1.24f, 0.05f, 0.02f, 0.44f, 0xfbbf24)
+                box(0f, 0.23f, -0.6f, 0.06f, 0.13f, 0.1f, 0xfde047)
+            }.build(prog)
+            else -> null
+        }
     }
 
     fun trailColor(): Int = Catalog.trail(trailId).color
@@ -188,6 +217,10 @@ class BirdRig(
             program.setMat4("uModel", root)
             it.draw(prog, aPos, aNormal, aColor)
         }
+        speciesExtras?.let {
+            program.setMat4("uModel", root)
+            it.draw(prog, aPos, aNormal, aColor)
+        }
 
         val sweepAngle = wingSweep * 48f
         val flapDeg = wingFlap * 180f / PI.toFloat()
@@ -240,6 +273,7 @@ class BirdRig(
         leftWing.release(); rightWing.release()
         leftWingOuter.release(); rightWingOuter.release()
         tail.release(); crest?.release(); collar?.release(); ribbon?.release()
+        speciesExtras?.release()
     }
 
     fun pose(): FloatArray = poseCache
@@ -262,6 +296,7 @@ class PredatorRig(program: ShaderProgram, private val spec: PredatorSpec) {
     private val rightWing: Mesh
     private val tail: Mesh
     private val crest: Mesh?
+    private val speciesExtras: Mesh?
 
     init {
         val primary = spec.primary
@@ -302,6 +337,26 @@ class PredatorRig(program: ShaderProgram, private val spec: PredatorSpec) {
             cone(-0.14f, 0.26f, -0.6f, 0.07f, 0.3f, shade(accent, 0.9f), 4)
             cone(0.14f, 0.26f, -0.6f, 0.07f, 0.3f, shade(accent, 0.9f), 4)
         }.build(prog) else null
+
+        // Species-specific silhouettes
+        speciesExtras = when (spec.id) {
+            PredatorId.GIANT_BAT -> MeshBuilder().apply {
+                box(-0.5f, 0f, 0.1f, 0.5f, 0.012f, 0.44f, shade(accent, 0.78f))
+                box(0.5f, 0f, 0.1f, 0.5f, 0.012f, 0.44f, shade(accent, 0.78f))
+                box(-0.09f, 0.26f, -0.72f, 0.02f, 0.13f, 0.04f, 0x2b1e24)
+                box(0.09f, 0.26f, -0.72f, 0.02f, 0.13f, 0.04f, 0x2b1e24)
+            }.build(prog)
+            PredatorId.OWL_PREDATOR -> MeshBuilder().apply {
+                sphere(0f, 0.14f, -0.8f, 0.24f, 0.22f, 0.06f, shade(accent, 1.1f), 3, 6)
+            }.build(prog)
+            PredatorId.RAVEN -> MeshBuilder().apply {
+                box(0f, 0f, 1.34f, 0.22f, 0.02f, 0.2f, shade(primary, 0.9f))
+            }.build(prog)
+            PredatorId.FALCON -> MeshBuilder().apply {
+                box(0f, -0.04f, -0.22f, 0.22f, 0.06f, 0.3f, shade(accent, 1.05f))
+            }.build(prog)
+            else -> null
+        }
     }
 
     private val rootM = FloatArray(16)
@@ -337,6 +392,7 @@ class PredatorRig(program: ShaderProgram, private val spec: PredatorSpec) {
         head.draw(prog, aPos, aNormal, aColor)
         tail.draw(prog, aPos, aNormal, aColor)
         crest?.let { it.draw(prog, aPos, aNormal, aColor) }
+        speciesExtras?.let { it.draw(prog, aPos, aNormal, aColor) }
 
         android.opengl.Matrix.setIdentityM(wingM, 0)
         android.opengl.Matrix.translateM(wingM, 0, -0.24f, 0.02f, 0f)
@@ -361,6 +417,7 @@ class PredatorRig(program: ShaderProgram, private val spec: PredatorSpec) {
     fun release() {
         body.release(); head.release(); leftWing.release(); rightWing.release()
         tail.release(); crest?.release()
+        speciesExtras?.release()
     }
 }
 

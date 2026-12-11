@@ -747,7 +747,6 @@ class Game(private val context: Context) {
                         CollectibleKind.GOLDEN_FEATHER -> {
                             feathersCollected += col.value
                             score += 50f * evasionCtrl.comboMultiplier
-                            if (activeChallenge?.objective == "feathers") challengeProgress++
                         }
                         CollectibleKind.RARE_CRYSTAL -> {
                             crystalsCollected += col.value
@@ -780,7 +779,11 @@ class Game(private val context: Context) {
                             )
                         }
                     }
-                    if (activeChallenge?.objective == "dodges") challengeProgress++
+                    if (activeChallenge?.objective == "feathers" &&
+                        col.kind == CollectibleKind.GOLDEN_FEATHER
+                    ) {
+                        challengeProgress = min(activeChallenge!!.target, challengeProgress + 1)
+                    }
                 }
             }
 
@@ -800,6 +803,9 @@ class Game(private val context: Context) {
         healthSys.addStamina(ev.energyRestored)
         lastEvasionBanner = EvasionBanner(ev.rank, ev.bonusScore, System.currentTimeMillis())
         soundQueue.add(Sound.RING_CHAIN)
+        if (activeChallenge?.objective == "dodges") {
+            challengeProgress = min(activeChallenge!!.target, challengeProgress + 1)
+        }
         triggerHaptic(24)
     }
 
