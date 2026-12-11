@@ -87,7 +87,7 @@ class TerrainRenderer(
         val terrain = buildTerrain(data, resolution)
         val water = if (data.hasRiver || biomeManager.biomeById(data.biomeId).hasWater)
             buildWater(data) else null
-        val props = if (lod == ChunkLod.FAR) buildLowProps(data) else buildProps(data)
+        val props = if (lod == ChunkLod.FAR) buildLowProps(data) else buildProps(data, lod)
         val collectibles = buildCollectibles(data)
         val mask = BooleanArray(data.collectibles.size) { data.collectibles[it].collected }
         return ChunkMeshes(lod, terrain, water, props, collectibles, mask)
@@ -182,7 +182,7 @@ class TerrainRenderer(
         return b.build(program.program)
     }
 
-    private fun buildProps(data: ChunkData): Mesh {
+    private fun buildProps(data: ChunkData, lod: ChunkLod): Mesh {
         val b = MeshBuilder()
         val blend = biomeManager.sampleBiomeAtXZ(
             data.worldX + CHUNK_SIZE * 0.5f, data.worldZ + CHUNK_SIZE * 0.5f

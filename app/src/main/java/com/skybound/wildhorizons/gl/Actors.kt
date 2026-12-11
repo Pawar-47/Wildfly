@@ -8,6 +8,7 @@ import com.skybound.wildhorizons.core.BirdId
 import com.skybound.wildhorizons.core.BirdSpec
 import com.skybound.wildhorizons.core.Catalog
 import com.skybound.wildhorizons.core.FlightTelemetry
+import com.skybound.wildhorizons.core.PredatorId
 import com.skybound.wildhorizons.core.PredatorSpec
 import com.skybound.wildhorizons.core.Pattern
 import kotlin.math.PI
