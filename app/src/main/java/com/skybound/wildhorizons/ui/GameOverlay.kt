@@ -108,7 +108,7 @@ class GameOverlay(context: Context) : View(context) {
 
     fun showResults(summary: RunSummary) {
         lastSummary = summary
-        invalidate()
+        postInvalidate()
     }
 
     // -----------------------------------------------------------------------

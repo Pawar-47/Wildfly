@@ -196,6 +196,17 @@ class SceneRenderer(
         lastFrameNanos = now
         elapsed += dt
 
+        // World reset requested by the simulation (new run / back to sanctuary):
+        // clear cached GL resources here, on the GL thread.
+        if (game.resetRenderWorld) {
+            game.resetRenderWorld = false
+            terrain?.clear()
+            for (rig in predatorRigs.values) rig.release()
+            predatorRigs.clear()
+            particles?.clear()
+            birdRig?.let { }
+        }
+
         // --- simulation -----------------------------------------------------
         game.step(dt, input)
         audio.drain(game.soundQueue)

@@ -155,6 +155,13 @@ class Game(private val context: Context) {
     /** Held while the on-screen airbrake button is pressed. */
     var airbrakeTouchHeld = false
 
+    /**
+     * Set when a run starts or the sanctuary is re-entered; the GL renderer
+     * clears its cached chunk meshes on its own thread so GL state is never
+     * touched from the UI thread.
+     */
+    var resetRenderWorld = true
+
     var score = 0f
         private set
     var feathersCollected = 0
@@ -223,7 +230,8 @@ class Game(private val context: Context) {
         worldGen.setFinishLocation(0f, -finishDistanceMeters)
 
         chunkManager.configure(save.settings.graphics.viewDistance, save.settings.graphics.vegetationDensity)
-        chunkManager.reset { key -> chunkListener?.onChunkUnload(key) }
+        chunkManager.reset(null)
+        resetRenderWorld = true
 
         val species = Catalog.bird(save.selectedBird)
         flightController = FlightController(species)
@@ -267,8 +275,6 @@ class Game(private val context: Context) {
         elapsed = 0f
         vfxQueue.clear()
 
-        primeChunks()
-
         if (newMode == GameMode.HUNT) {
             predatorAI.spawnPredator(PredatorId.HAWK, 0f, startY, 0f, 0f, -14f)
         }
@@ -292,6 +298,7 @@ class Game(private val context: Context) {
     }
 
     fun setPaused(paused: Boolean) {
+
         if (status == GameStatus.PLAYING && paused) status = GameStatus.PAUSED
         else if (status == GameStatus.PAUSED && !paused) status = GameStatus.PLAYING
     }
