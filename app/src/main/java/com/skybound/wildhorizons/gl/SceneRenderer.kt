@@ -94,6 +94,7 @@ class SceneRenderer(
     private var beacon: Mesh? = null
     private var decoyGlow: GlowMesh? = null
     private var companionGlow: GlowMesh? = null
+    private var shadowMesh: GlowMesh? = null
 
     private var aPos = 0
     private var aNormal = 0
@@ -178,6 +179,7 @@ class SceneRenderer(
 
         decoyGlow = GlowMesh(program, 0xa78bfa, 0.9f, 2)
         companionGlow = GlowMesh(program, 0x4ade80, 0.55f, 2)
+        shadowMesh = GlowMesh(program, 0x16222e, 1f, 1)
 
         val finish = game.worldGen.finishLocation()
         beacon = MeshBuilder().apply {
@@ -210,6 +212,17 @@ class SceneRenderer(
 
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
+        val fpsLimit = game.save.settings.graphics.fpsLimit
+        if (fpsLimit in 30..120 && lastFrameNanos != 0L) {
+            val minInterval = 1_000_000_000L / fpsLimit
+            if (now - lastFrameNanos < minInterval) {
+                try {
+                    Thread.sleep(1)
+                } catch (_: InterruptedException) {
+                }
+                return
+            }
+        }
         val dt = if (lastFrameNanos == 0L) 0.016f
         else ((now - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0f, 0.05f)
         lastFrameNanos = now
@@ -318,6 +331,7 @@ class SceneRenderer(
         }
 
         drawPredators(program, dt)
+        drawBlobShadows(program)
         drawSupportActors(program)
 
         // --- VFX ------------------------------------------------------------
@@ -473,6 +487,35 @@ class SceneRenderer(
         if (dt < 0f) Unit
     }
 
+    /** Contact shadows following the "shadowQuality" graphics setting. */
+    private fun drawBlobShadows(program: ShaderProgram) {
+        val quality = game.save.settings.graphics.shadowQuality
+        if (quality == "off") return
+        val mesh = shadowMesh ?: return
+        val radius = if (quality == "high") 2.8f else 2.1f
+        val s = game.flightController.state
+        program.setFloat("uEmissive", 0f)
+        program.setFloat("uDetailStrength", 0f)
+
+        val ground = game.worldGen.sampleTerrainHeight(s.x, s.z)
+        Matrix.setIdentityM(model, 0)
+        Matrix.translateM(model, 0, s.x, ground + 0.07f, s.z)
+        Matrix.scaleM(model, 0, radius, 0.05f, radius)
+        mesh.draw(program, model)
+
+        for (p in game.predatorAI.predators) {
+            if (p.state == AIState.RETREAT) continue
+            val py = game.worldGen.sampleTerrainHeight(p.x, p.z)
+            if (p.y - py > 60f) continue
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, p.x, py + 0.07f, p.z)
+            val pr = radius * (if (p.spec.isBoss) 1.6f else 0.8f)
+            Matrix.scaleM(model, 0, pr, 0.05f, pr)
+            mesh.draw(program, model)
+        }
+        program.setFloat("uDetailStrength", 0.22f)
+    }
+
     /** Phantom decoy mirage and the allied falcon summoned by Wingmate Assist. */
     private fun drawSupportActors(program: ShaderProgram) {
         val decoy = game.combatMgr.decoyPos
@@ -510,20 +553,26 @@ class SceneRenderer(
     }
 
     private fun drainVfx(particles: ParticleSystem) {
+        val qualityScale = when (game.save.settings.graphics.effectsQuality) {
+            "low" -> 0.4f
+            "medium" -> 0.7f
+            else -> 1f
+        }
         while (game.vfxQueue.isNotEmpty()) {
             val spawn = game.vfxQueue.removeAt(0)
+            val count = (spawn.count * qualityScale).toInt().coerceAtLeast(2)
             when (spawn.type) {
                 VfxType.BURST -> particles.spawn(
-                    spawn.x, spawn.y, spawn.z, spawn.color, spawn.count, spawn.speed
+                    spawn.x, spawn.y, spawn.z, spawn.color, count, spawn.speed
                 )
                 VfxType.SHOCKWAVE -> {
                     particles.spawn(
                         spawn.x, spawn.y, spawn.z, spawn.color,
-                        max(12, spawn.count * 18), spawn.speed, 0.65f, 0.55f, 2.6f, -0.6f
+                        max(8, count * 12), spawn.speed, 0.65f, 0.55f, 2.6f, -0.6f
                     )
                 }
                 VfxType.COLLECT_POP -> particles.spawn(
-                    spawn.x, spawn.y, spawn.z, spawn.color, spawn.count, spawn.speed,
+                    spawn.x, spawn.y, spawn.z, spawn.color, count, spawn.speed,
                     0.6f, 0.5f, 2f, 1.4f
                 )
             }
@@ -604,6 +653,7 @@ class SceneRenderer(
         glowSphere?.release()
         decoyGlow?.release()
         companionGlow?.release()
+        shadowMesh?.release()
         if (detailTexture != 0) {
             GLES30.glDeleteTextures(1, intArrayOf(detailTexture), 0)
             detailTexture = 0
