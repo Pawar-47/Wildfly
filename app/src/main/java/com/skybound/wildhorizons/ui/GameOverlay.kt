@@ -78,6 +78,9 @@ class GameOverlay(context: Context) : View(context) {
     private val widgets = ArrayList<Widget>(96)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(150, 0, 0, 0)
+    }
     private val rect = RectF()
 
     private var activeSlider: Widget? = null
@@ -263,6 +266,13 @@ class GameOverlay(context: Context) : View(context) {
         val margin = dp(18f)
         val headerH = dp(64f)
         drawHeader(canvas, g, margin, headerH)
+
+        // readable card behind the scrolling list
+        paint.color = Color.argb(176, 8, 18, 28)
+        canvas.drawRoundRect(
+            RectF(dp(8f), headerH + dp(4f), w - dp(8f), h - dp(6f)),
+            dp(16f), dp(16f), paint
+        )
 
         widgetOffsetY = headerH + scroll
         canvas.save()
@@ -1575,9 +1585,14 @@ class GameOverlay(context: Context) : View(context) {
     private fun text(
         value: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align
     ) {
-        textPaint.textSize = dp(size.coerceAtLeast(10.5f)) * textScaleFactor()
-        textPaint.color = opaque(color)
+        val px = dp(size.coerceAtLeast(10.5f)) * textScaleFactor()
+        textPaint.textSize = px
         textPaint.textAlign = align
+        // soft drop shadow keeps labels legible over bright sky and terrain
+        shadowPaint.textSize = px
+        shadowPaint.textAlign = align
+        canvas().drawText(value, x + dp(1.2f), y + dp(1.4f), shadowPaint)
+        textPaint.color = opaque(color)
         canvas().drawText(value, x, y, textPaint)
     }
 
