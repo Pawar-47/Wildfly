@@ -177,8 +177,8 @@ class BirdRig(
         heading: Float, pitch: Float, roll: Float,
         wingPhase: Float, wingSweep: Float, flapIntensity: Float, barrelRoll: Float
     ) {
-        val scale = species.wingspanScale
-        val lengthScale = species.bodyLengthScale
+        val scale = species.wingspanScale * 1.35f
+        val lengthScale = species.bodyLengthScale * 1.35f
         val handedness = 1f
 
         val yawDeg = (heading * 180f / PI.toFloat())
