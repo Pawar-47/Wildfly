@@ -548,7 +548,7 @@ class ManagedChunk(
 class ChunkManager(private val worldGen: WorldGenerator) {
 
     val activeChunks = LinkedHashMap<String, ManagedChunk>()
-    private var viewRadius = 3
+    private var viewRadius = 4
     private var frameCounter = 0
     private var vegetationDensity = 1f
 

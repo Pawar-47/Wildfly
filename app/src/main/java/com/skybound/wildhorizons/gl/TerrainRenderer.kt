@@ -82,9 +82,9 @@ class TerrainRenderer(
 
     private fun buildChunk(data: ChunkData, lod: ChunkLod): ChunkMeshes {
         val resolution = when (lod) {
-            ChunkLod.NEAR -> 26
-            ChunkLod.MID -> 14
-            ChunkLod.FAR -> 7
+            ChunkLod.NEAR -> 40
+            ChunkLod.MID -> 20
+            ChunkLod.FAR -> 9
         }
         val terrain = buildTerrain(data, resolution)
         val water = if (data.hasRiver || biomeManager.biomeById(data.biomeId).hasWater)
