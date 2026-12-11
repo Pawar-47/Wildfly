@@ -248,7 +248,7 @@ data class ChunkData(
     val hasRiver: Boolean = false,
     val waterLevel: Float = -6f,
     val waterColor: Int = 0x1b5c73,
-    val isFinishChunk: Boolean = false
+    var isFinishChunk: Boolean = false
 )
 
 const val CHUNK_SIZE = 96f

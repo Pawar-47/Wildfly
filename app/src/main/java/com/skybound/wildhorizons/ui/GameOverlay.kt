@@ -619,7 +619,8 @@ class GameOverlay(context: Context) : View(context) {
             val equipped = save.equippedDefensive == spec.id || save.equippedOffensive == spec.id
             val title = if (unlocked) "${spec.name}  Lv $level" else "${spec.name}  (locked)"
             val sub = if (unlocked)
-                "${spec.category} · ${spec.cooldownSec.toInt()}s cd · ${spec.staminaCost.toInt()} stamina" +
+                "${if (spec.defensive) "defensive" else "offensive"} · " +
+                    "${spec.cooldownSec.toInt()}s cd · ${spec.staminaCost.toInt()} stamina" +
                     (if (equipped) " · EQUIPPED" else "")
             else "Unlock: ${spec.unlockCostFeathers} feathers"
             y = button(canvas, margin, y, cardW, title, sub, "ab_${spec.id.name}") {

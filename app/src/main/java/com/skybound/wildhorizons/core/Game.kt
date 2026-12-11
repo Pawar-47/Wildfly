@@ -147,6 +147,7 @@ class Game(private val context: Context) {
     val predatorAI = PredatorAIManager()
     val combatMgr = CombatManager()
     val encounterDir = EncounterDirector()
+    val collisionSystem = CollisionSystem()
 
     var chunkListener: ChunkListener? = null
     val vfxQueue = ArrayList<VfxSpawn>(64)
@@ -251,6 +252,7 @@ class Game(private val context: Context) {
             save.equippedDefensive, save.equippedOffensive, save.abilityLevels
         )
         encounterDir.reset()
+        collisionSystem.reset()
 
         score = 0f
         feathersCollected = 0
@@ -483,7 +485,7 @@ class Game(private val context: Context) {
             soundQueue.add(Sound.TAKEOFF)
         }
 
-        evaluateCollisions(dt, blend)
+        evaluateCollisions(blend)
 
         // Skimming reward: stamina, combo preservation, spray VFX, feathers & score
         if (flightController.state.isSkimming) {
@@ -591,14 +593,15 @@ class Game(private val context: Context) {
 
             for (p in predatorAI.predators) recordPredatorStat(p.spec.id, "seen")
 
-            if (predRes.bossDefeated != null) {
+            val bossDefeated = predRes.bossDefeated
+            if (bossDefeated != null) {
                 score += 1500f
                 encounterDir.notifyEvent("boss_defeated")
                 lastBanner = StatusBanner(
                     "Boss Defeated! +1500", "boss", System.currentTimeMillis()
                 )
                 soundQueue.add(Sound.BOSS_ROAR)
-                recordPredatorStat(predRes.bossDefeated.spec.id, "defeated")
+                recordPredatorStat(bossDefeated.spec.id, "defeated")
             }
 
             val enc = encounterDir.update(
@@ -656,169 +659,69 @@ class Game(private val context: Context) {
     // Collision science: terrain, cliffs, water, trees, boulders, caves, arches
     // -----------------------------------------------------------------------
 
-    private fun evaluateCollisions(dt: Float, blend: BiomeBlend) {
+    private fun evaluateCollisions(blend: BiomeBlend) {
         val s = flightController.state
-        val terrainY = worldGen.sampleTerrainHeight(s.x, s.z)
-        val floorY = max(terrainY, if (blend.hasWater) blend.waterLevel else -999f)
+        val colRes = collisionSystem.evaluate(
+            elapsed, s.x, s.y, s.z, s.vx, s.vy, s.vz, 1.05f,
+            s.isLanded, s.isEvading, s.canLand,
+            worldGen, chunkManager.activeChunks.values, predatorAI.predators,
+            blend.hasWater, blend.waterLevel
+        )
 
-        if (s.y < floorY + 0.5f) {
-            val impactSpeed = -s.vy
-            s.y = floorY + 0.5f
-            if (s.vy < -12f) {
-                val dmg = min(34f, (-s.vy - 8f) * 1.4f)
-                val res = healthSys.applyDamage(dmg)
-                if (res.applied) {
-                    damageFlash = 0.9f
-                    shakeIntensity = 0.8f
-                    soundQueue.add(Sound.DAMAGE)
-                    lastBanner = StatusBanner(
-                        if (blend.hasWater) "Water Plunge (-${dmg.toInt()} HP)"
-                        else "Ground Impact (-${dmg.toInt()} HP)",
-                        "warn", System.currentTimeMillis()
-                    )
-                    vfxQueue.add(
-                        VfxSpawn(
-                            VfxType.BURST, s.x, s.y, s.z,
-                            if (blend.hasWater) 0xdbeafe else 0xd6c7b2, 14, 14f
-                        )
-                    )
-                    triggerHaptic(50)
-                    if (res.fatal) {
-                        finishRun("defeated")
-                        return
-                    }
-                }
+        colRes.clampedPos?.let { pos ->
+            s.x = pos[0]
+            s.y = pos[1]
+            s.z = pos[2]
+            s.kineticEnergy *= 0.3f
+        }
+
+        for (cavePass in colRes.threadedCaves) {
+            val ev = evasionCtrl.evaluateArchPassage(cavePass.caveId) ?: continue
+            score += ev.bonusScore
+            healthSys.addStamina(ev.energyRestored)
+            flightController.applyWindRingBoost()
+            soundQueue.add(Sound.RING_CHAIN)
+            vfxQueue.add(
+                VfxSpawn(VfxType.SHOCKWAVE, cavePass.x, cavePass.y, cavePass.z, 0x38bdf8, 1, 14f)
+            )
+            encounterDir.notifyEvent("dodge")
+            if (mode == GameMode.GAUNTLET) {
+                gauntletTimeRemaining = min(99f, gauntletTimeRemaining + 8f)
+                gauntletCheckpoints++
+                lastBanner = StatusBanner(
+                    "Checkpoint $gauntletCheckpoints! +8s", "good", System.currentTimeMillis()
+                )
             }
-            s.vy = max(0f, s.vy)
-            s.kineticEnergy *= 0.2f
+            lastEvasionBanner = EvasionBanner(ev.rank, ev.bonusScore, System.currentTimeMillis())
+            triggerHaptic(20)
+        }
+
+        for (hit in colRes.hits) {
+            val appliedDamage = if (mode == GameMode.ZEN) max(4f, hit.damage * 0.35f) else hit.damage
+            val damageRes = healthSys.applyDamage(appliedDamage)
+            flightController.applyImpactImpulse(hit.pushX, hit.pushY, hit.pushZ)
+            vfxQueue.add(VfxSpawn(VfxType.BURST, hit.x, hit.y, hit.z, hit.color, 14, 16f))
+            hit.predator?.let { recordPredatorStat(it.spec.id, "seen") }
+            if (!damageRes.applied) continue
+
+            soundQueue.add(Sound.DAMAGE)
+            damageFlash = 0.88f
+            hitstopTimer = if (save.settings.accessibility.reducedMotion) 0f else 0.04f
+            shakeIntensity = if (save.settings.accessibility.cameraShake) 0.9f else 0f
+            lastBanner = StatusBanner(
+                "${hit.label} (-${appliedDamage.toInt()} HP)", "warn", System.currentTimeMillis()
+            )
+            triggerHaptic(60)
+            if (damageRes.fatal) {
+                finishRun("defeated")
+                return
+            }
         }
 
         if (s.y > 92f) {
             s.y = 92f
             s.vy = min(s.vy, 0f)
         }
-
-        // Prop collisions: tree trunks, boulders and spires inside nearby chunks
-        val chunk = chunkManager.getChunk(
-            kotlin.math.floor(s.x / CHUNK_SIZE).toInt(),
-            kotlin.math.floor(s.z / CHUNK_SIZE).toInt()
-        )
-        if (chunk != null) {
-            for (prop in chunk.data.vegetation) {
-                if (s.y < prop.y - 1f) continue
-                if (abs(prop.x - s.x) > 8f || abs(prop.z - s.z) > 8f) continue
-
-                val topY = prop.y + (if (prop.trunkHeight > 0f) prop.trunkHeight else prop.crownRadius * 2f)
-                if (s.y > topY + 1.5f) continue
-
-                val dx = s.x - prop.x
-                val dz = s.z - prop.z
-                val dist = sqrt(dx * dx + dz * dz)
-                val radius = if (prop.variant == PropVariant.BOULDER)
-                    prop.crownRadius * 0.75f
-                else max(0.55f, prop.trunkRadius * 1.1f)
-
-                val inCrown = prop.trunkHeight > 0f &&
-                    s.y > prop.y + prop.crownYOffset * 0.55f
-                val collideRadius = if (inCrown)
-                    prop.crownRadius * 0.8f + 0.9f else radius
-
-                if (dist < collideRadius) {
-                    val nx = if (dist < 0.001f) 1f else dx / dist
-                    val nz = if (dist < 0.001f) 0f else dz / dist
-                    val push = collideRadius - dist
-                    s.x += nx * push
-                    s.z += nz * push
-                    flightController.applyImpactImpulse(nx * 9f, 3f, nz * 9f)
-                    val res = healthSys.applyDamage(if (s.forwardSpeed > 34f) 12f else 6f)
-                    if (res.applied) {
-                        soundQueue.add(Sound.DAMAGE)
-                        damageFlash = 0.8f
-                        shakeIntensity = 0.7f
-                        lastBanner = StatusBanner(
-                            "${propName(prop)} Impact", "warn", System.currentTimeMillis()
-                        )
-                        vfxQueue.add(
-                            VfxSpawn(VfxType.BURST, prop.x, prop.y + 2f, prop.z, blend.foliage, 10, 12f)
-                        )
-                        triggerHaptic(40)
-                        if (res.fatal) {
-                            finishRun("defeated")
-                            return
-                        }
-                    } else {
-                        // Grazing a trunk grants a razor near-miss dodge
-                        val ev = evasionCtrl.evaluateNearMiss(prop.x.toInt().toString() + prop.z.toInt())
-                        if (ev != null) awardEvasion(ev)
-                    }
-                }
-            }
-
-            // Cave / arch threading
-            for (cave in chunk.data.caves) {
-                val dx = s.x - cave.x
-                val dz = s.z - cave.z
-                val horiz = sqrt(dx * dx + dz * dz)
-                if (horiz < cave.radius * 0.92f &&
-                    s.y > cave.y + 1f && s.y < cave.y + cave.radius * 1.7f
-                ) {
-                    val ev = evasionCtrl.evaluateArchPassage(cave.id + "@" + (s.z / 24f).toInt())
-                    if (ev != null) {
-                        awardEvasion(ev)
-                        flightController.applyWindRingBoost()
-                        soundQueue.add(Sound.RING_CHAIN)
-                        vfxQueue.add(
-                            VfxSpawn(VfxType.SHOCKWAVE, cave.x, cave.y + 3f, cave.z, 0x38bdf8, 1, 14f)
-                        )
-                        encounterDir.notifyEvent("dodge")
-                        if (mode == GameMode.GAUNTLET) {
-                            gauntletTimeRemaining = min(99f, gauntletTimeRemaining + 8f)
-                            gauntletCheckpoints++
-                            lastBanner = StatusBanner(
-                                "Checkpoint $gauntletCheckpoints! +8s", "good",
-                                System.currentTimeMillis()
-                            )
-                        }
-                    }
-                } else if (horiz < cave.radius + cave.wallThickness * 0.6f &&
-                    s.y > cave.y - 1f && s.y < cave.y + cave.radius * 1.7f
-                ) {
-                    val res = healthSys.applyDamage(14f)
-                    if (res.applied) {
-                        val nx = if (horiz < 0.001f) 1f else dx / horiz
-                        val nz = if (horiz < 0.001f) 0f else dz / horiz
-                        flightController.applyImpactImpulse(nx * 12f, -2f, nz * 12f)
-                        soundQueue.add(Sound.DAMAGE)
-                        damageFlash = 0.9f
-                        shakeIntensity = 0.9f
-                        lastBanner = StatusBanner(
-                            "Cavern Wall (-14 HP)", "warn", System.currentTimeMillis()
-                        )
-                        vfxQueue.add(
-                            VfxSpawn(VfxType.BURST, s.x, s.y, s.z, 0x8c7355, 12, 14f)
-                        )
-                        triggerHaptic(55)
-                        if (res.fatal) {
-                            finishRun("defeated")
-                            return
-                        }
-                    }
-                }
-            }
-        }
-
-        // Ceiling of the flight envelope also prevents runaway climbs
-        if (!dt.isNaN()) Unit
-    }
-
-    private fun propName(prop: PropInstance): String = when (prop.variant) {
-        PropVariant.PINE -> "Pine Canopy"
-        PropVariant.BROADLEAF -> "Broadleaf Groves"
-        PropVariant.PALM -> "Palm Frond"
-        PropVariant.CRYSTAL -> "Crystal Spire"
-        PropVariant.ROCK_SPIRE -> "Rock Spire"
-        PropVariant.AUTUMN_TREE -> "Autumn Boughs"
-        PropVariant.BOULDER -> "Boulder"
     }
 
     private fun checkWorldInteractions(dt: Float, blend: BiomeBlend) {
