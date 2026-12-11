@@ -51,12 +51,17 @@ class MainActivity : Activity() {
         surface.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
 
         overlay.game = game
+        game.actionDispatcher = { action -> surface.queueEvent { action() } }
         overlay.onStartRun = { mode, challengeId ->
-            game.startRun(mode, challengeId, null)
-            game.refreshTelemetry()
+            game.dispatch {
+                game.startRun(mode, challengeId, null)
+                game.refreshTelemetry()
+            }
             audio.start()
         }
-        overlay.onRequestRigRebuild = { renderer.recreateBirdRig() }
+        overlay.onRequestRigRebuild = {
+            game.dispatch { renderer.recreateBirdRig() }
+        }
         overlay.onApplySettings = {
             audio.configure(game.save.settings.audio)
         }

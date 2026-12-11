@@ -1168,7 +1168,7 @@ class GameOverlay(context: Context) : View(context) {
         text("❚❚", pauseRect.centerX(), pauseRect.centerY() + dp(1f), 14f, Color.WHITE,
             Paint.Align.CENTER)
         hudButtons.add(Widget(KIND_BUTTON, "pause", pauseRect, "pause", "", 0f) {
-            g.setPaused(true)
+            g.dispatch { g.setPaused(true) }
         })
 
         // health / stamina / shield bars
@@ -1277,16 +1277,16 @@ class GameOverlay(context: Context) : View(context) {
         abilityButton(canvas, defRect, t.defensiveAbility.name, t.defensiveAbility.color,
             if (t.defensiveMaxCooldown > 0f) t.defensiveCooldown / t.defensiveMaxCooldown else 0f,
             t.defensiveActiveRemaining > 0f) {
-            g.triggerDefensive()
+            g.dispatch { g.triggerDefensive() }
         }
         abilityButton(canvas, offRect, t.offensiveAbility.name, t.offensiveAbility.color,
             if (t.offensiveMaxCooldown > 0f) t.offensiveCooldown / t.offensiveMaxCooldown else 0f,
             false) {
-            g.triggerOffensive()
+            g.dispatch { g.triggerOffensive() }
         }
         abilityButton(canvas, surgeRect, "APEX", 0xfacc15, 1f - t.surgeCharge / 100f,
             t.surgeCharge >= 100f) {
-            g.triggerApexSurge()
+            g.dispatch { g.triggerApexSurge() }
         }
 
         // airbrake button (bottom-left)
@@ -1342,18 +1342,17 @@ class GameOverlay(context: Context) : View(context) {
         val cx = (w - cw) / 2f
         var y = h * 0.34f
         y = button(canvas, cx, y, cw, labels[6], "", "resume") {
-            g.setPaused(false)
+            g.dispatch { g.setPaused(false) }
         } + dp(10f)
         y = button(canvas, cx, y, cw, labels[7], "Restart this run", "restart") {
-            g.save.let { }
-            g.startRun(g.mode, g.activeChallenge?.id, null)
+            g.dispatch { g.startRun(g.mode, g.activeChallenge?.id, null) }
             lastSummary = null
         } + dp(10f)
         y = button(canvas, cx, y, cw, "Retire Flight", "Bank your score and feathers", "retire") {
-            g.retire()
+            g.dispatch { g.retire() }
         } + dp(10f)
         y = button(canvas, cx, y, cw, labels[8], "Return to the sanctuary", "menu") {
-            g.returnToMenu()
+            g.dispatch { g.returnToMenu() }
             screen = Screen.TITLE
         } + dp(10f)
         button(canvas, cx, y, cw, Labels.of(g.save.settings.language)[4], "", "settings") {
@@ -1371,7 +1370,7 @@ class GameOverlay(context: Context) : View(context) {
         if (s == null) {
             text("Flight Complete", w / 2f, h * 0.4f, 26f, 0xf7f2e8.toInt(), Paint.Align.CENTER)
             button(canvas, w / 2f - dp(140f), h * 0.5f, dp(280f), "Return to Roost", "", "menu") {
-                g.returnToMenu()
+                g.dispatch { g.returnToMenu() }
                 screen = Screen.TITLE
             }
             return
@@ -1413,11 +1412,11 @@ class GameOverlay(context: Context) : View(context) {
         val cx = (w - cw) / 2f
         var by = h * 0.38f + dp(8f) * 8f + dp(10f)
         by = button(canvas, cx, by, cw, Labels.of(g.save.settings.language)[7], "", "again") {
-            g.startRun(s.mode, g.activeChallenge?.id, null)
+            g.dispatch { g.startRun(s.mode, g.activeChallenge?.id, null) }
             lastSummary = null
         } + dp(8f)
         button(canvas, cx, by, cw, Labels.of(g.save.settings.language)[8], "", "menu") {
-            g.returnToMenu()
+            g.dispatch { g.returnToMenu() }
             screen = Screen.HUB
             lastSummary = null
         }

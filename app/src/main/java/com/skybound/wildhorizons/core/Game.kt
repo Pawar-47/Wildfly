@@ -194,6 +194,17 @@ class Game(private val context: Context) {
     var onRunEnded: ((RunSummary) -> Unit)? = null
     var onFlap: (() -> Unit)? = null
 
+    /**
+     * Sends work that touches simulation or GL state to the GL thread. The HUD
+     * runs on the UI thread, so button presses are marshalled through this.
+     */
+    var actionDispatcher: ((() -> Unit) -> Unit)? = null
+
+    fun dispatch(action: () -> Unit) {
+        val dispatcher = actionDispatcher
+        if (dispatcher != null) dispatcher(action) else action()
+    }
+
     val telemetry = arrayOfNulls<HudTelemetry>(1)
 
     fun reloadSave() {
