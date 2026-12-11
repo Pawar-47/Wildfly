@@ -66,7 +66,7 @@ class GameOverlay(context: Context) : View(context) {
 
     var game: Game? = null
     var onRequestRigRebuild: (() -> Unit)? = null
-    var onStartRun: ((GameMode, String?) -> Unit)? = null
+    var onStartRun: ((GameMode, String?, String?) -> Unit)? = null
     var onApplySettings: (() -> Unit)? = null
     var onHaptic: ((Long) -> Unit)? = null
 
@@ -485,13 +485,25 @@ class GameOverlay(context: Context) : View(context) {
             "Timed distance & dodge objectives", "ch") {
             screen = Screen.CHALLENGES
         } + dp(8f)
+
+        text("Adventure start biome", margin, y + dp(12f), 12f, 0x9fd0e6.toInt(), Paint.Align.LEFT)
+        y += dp(22f)
+        for (biome in Catalog.BIOMES) {
+            val discovered = g.save.discoveredBiomes.contains(biome.id)
+            val unlocked = g.save.totalDistance >= biome.unlockDistance
+            if (!discovered && !unlocked) continue
+            y = button(canvas, margin, y, cardW, biome.name,
+                "Start an Adventure run in this biome", "adv_${biome.id.name}") {
+                g.dispatch { g.startRun(GameMode.ADVENTURE, null, biome.id) }
+                lastSummary = null
+            } + dp(6f)
+        }
         return y
     }
 
     private fun launch(mode: GameMode, challengeId: String?, biomeId: BirdId?) {
         val call = onStartRun ?: return
-        call(mode, challengeId)
-        if (biomeId != null) Unit
+        call(mode, challengeId, biomeId?.name)
     }
 
     private fun customizeScreen(canvas: Canvas, g: Game, margin: Float, startY: Float, w: Float): Float {

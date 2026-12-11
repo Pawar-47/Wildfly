@@ -9,6 +9,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import com.skybound.wildhorizons.audio.AudioEngine
+import com.skybound.wildhorizons.core.BiomeId
 import com.skybound.wildhorizons.core.FlightInputState
 import com.skybound.wildhorizons.core.Game
 import com.skybound.wildhorizons.core.GameStatus
@@ -52,9 +53,12 @@ class MainActivity : Activity() {
 
         overlay.game = game
         game.actionDispatcher = { action -> surface.queueEvent { action() } }
-        overlay.onStartRun = { mode, challengeId ->
+        overlay.onStartRun = { mode, challengeId, biomeName ->
+            val biome = biomeName?.let { name ->
+                BiomeId.values().firstOrNull { it.name == name }
+            }
             game.dispatch {
-                game.startRun(mode, challengeId, null)
+                game.startRun(mode, challengeId, biome)
                 game.refreshTelemetry()
             }
             audio.start()
