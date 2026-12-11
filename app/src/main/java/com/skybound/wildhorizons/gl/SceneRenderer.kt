@@ -36,10 +36,12 @@ uniform vec3 uCamPos;
 out vec3 vNormal;
 out vec3 vColor;
 out float vDist;
+out vec3 vWorld;
 void main() {
     vec4 world = uModel * vec4(aPos, 1.0);
     vNormal = mat3(uModel) * aNormal;
     vColor = aColor;
+    vWorld = world.xyz;
     vDist = length(world.xyz - uCamPos);
     gl_Position = uViewProj * world;
 }
@@ -50,6 +52,7 @@ precision mediump float;
 in vec3 vNormal;
 in vec3 vColor;
 in float vDist;
+in vec3 vWorld;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uAmbient;
@@ -57,13 +60,18 @@ uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uAlpha;
 uniform float uEmissive;
+uniform sampler2D uDetail;
+uniform float uDetailStrength;
 out vec4 fragColor;
 void main() {
     vec3 n = normalize(vNormal);
     float ndl = max(dot(n, normalize(uSunDir)), 0.0);
     float rim = pow(1.0 - abs(n.z), 2.0) * 0.12;
-    vec3 lit = vColor * (uAmbient + uSunColor * ndl * 0.95 + rim);
-    vec3 color = mix(lit, vColor * 1.25, clamp(uEmissive, 0.0, 1.0));
+    vec3 base = vColor;
+    float grain = texture(uDetail, vWorld.xz * 0.06).r;
+    base *= mix(1.0, grain * 1.6, clamp(uDetailStrength, 0.0, 1.0));
+    vec3 lit = base * (uAmbient + uSunColor * ndl * 0.95 + rim);
+    vec3 color = mix(lit, base * 1.25, clamp(uEmissive, 0.0, 1.0));
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDist * vDist);
     color = mix(color, uFogColor, clamp(fog, 0.0, 0.94));
     fragColor = vec4(color, uAlpha);
@@ -90,6 +98,7 @@ class SceneRenderer(
     private var aPos = 0
     private var aNormal = 0
     private var aColor = 0
+    private var detailTexture = 0
 
     private val projection = FloatArray(16)
     private val view = FloatArray(16)
@@ -161,6 +170,11 @@ class SceneRenderer(
         glowSphere = MeshBuilder().apply {
             sphere(0f, 0f, 0f, 1f, 1f, 1f, 0xfff3d6, 4, 6)
         }.build(program.program)
+
+        detailTexture = createDetailTexture()
+        program.use()
+        program.setInt("uDetail", 0)
+        program.setFloat("uDetailStrength", 0f)
 
         decoyGlow = GlowMesh(program, 0xa78bfa, 0.9f, 2)
         companionGlow = GlowMesh(program, 0x4ade80, 0.55f, 2)
@@ -271,9 +285,14 @@ class SceneRenderer(
         program.setFloat("uEmissive", 0f)
 
         // --- world ----------------------------------------------------------
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, detailTexture)
+        program.setInt("uDetail", 0)
+        program.setFloat("uDetailStrength", 0.55f)
         terrainRenderer.draw(
             game.flightController.state.x, game.flightController.state.z
         )
+        program.setFloat("uDetailStrength", 0.22f)
 
         beacon?.let {
             program.setFloat("uEmissive", 0.6f)
@@ -316,6 +335,7 @@ class SceneRenderer(
         GLES30.glDepthMask(false)
         program.setFloat("uEmissive", 0.9f)
         program.setFloat("uAlpha", 0.9f)
+        program.setFloat("uDetailStrength", 0f)
         program.setMat4("uModel", Mat.identity())
         particleSystem.draw(program.program, aPos, aNormal, aColor, 0)
         program.setFloat("uAlpha", 1f)
@@ -584,8 +604,44 @@ class SceneRenderer(
         glowSphere?.release()
         decoyGlow?.release()
         companionGlow?.release()
+        if (detailTexture != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(detailTexture), 0)
+            detailTexture = 0
+        }
         for (rig in predatorRigs.values) rig.release()
         predatorRigs.clear()
+    }
+
+    /** Uploads the procedural surface grain once, with mipmaps and repeat wrap. */
+    private fun createDetailTexture(): Int {
+        val pixels = TextureAtlas.buildPixels()
+        val buffer = java.nio.ByteBuffer.allocateDirect(pixels.size * 4)
+            .order(java.nio.ByteOrder.nativeOrder()).asIntBuffer()
+        buffer.put(pixels).position(0)
+
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
+        GLES30.glTexImage2D(
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA,
+            TextureAtlas.SIZE, TextureAtlas.SIZE, 0,
+            GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buffer
+        )
+        GLES30.glTexParameteri(
+            GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR
+        )
+        GLES30.glTexParameteri(
+            GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR
+        )
+        GLES30.glTexParameteri(
+            GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT
+        )
+        GLES30.glTexParameteri(
+            GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT
+        )
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        return ids[0]
     }
 
     fun recreateBirdRig() {
