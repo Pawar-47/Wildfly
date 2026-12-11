@@ -441,9 +441,9 @@ class SceneRenderer(
         camY += (targetY - camY) * rate
         camZ += (targetZ - camZ) * rate
 
-        val lookX = s.x + fwdX * 26f
-        val lookY = s.y + 0.55f + s.pitch * 8f
-        val lookZ = s.z + fwdZ * 26f
+        val lookX = s.x + fwdX * 9f
+        val lookY = s.y + 0.5f + s.pitch * 4f
+        val lookZ = s.z + fwdZ * 9f
         camLookX += (lookX - camLookX) * rate
         camLookY += (lookY - camLookY) * rate
         camLookZ += (lookZ - camLookZ) * rate
