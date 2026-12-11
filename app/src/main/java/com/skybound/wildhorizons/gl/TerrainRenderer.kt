@@ -296,6 +296,7 @@ class TerrainRenderer(
 
         // Stone arch / cave mouth rings, so gorge tunnels read visually
         for (cave in data.caves) {
+
             val segments = if (lod == ChunkLod.FAR) 8 else 12
             val ringColor = shade(blend.rock, 0.94f)
             val axisX = kotlin.math.cos(cave.rotationY)
