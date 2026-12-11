@@ -1,6 +1,7 @@
 package com.skybound.wildhorizons.gl
 
 import android.opengl.GLES30
+import com.skybound.wildhorizons.core.BiomeId
 import com.skybound.wildhorizons.core.BiomeManager
 import com.skybound.wildhorizons.core.CHUNK_SIZE
 import com.skybound.wildhorizons.core.ChunkData
@@ -296,20 +297,47 @@ class TerrainRenderer(
         val blend = biomeManager.sampleBiomeAtXZ(
             data.worldX + CHUNK_SIZE * 0.5f, data.worldZ + CHUNK_SIZE * 0.5f
         )
+        val biome = biomeManager.biomeById(data.biomeId)
         for (prop in data.vegetation) {
-            val tint = lerpColor(blend.foliage, blend.groundPrimary, prop.tint * 0.5f)
-            if (prop.variant == PropVariant.BOULDER) {
-                b.box(
-                    prop.x, prop.y + prop.crownRadius * 0.5f, prop.z,
-                    prop.crownRadius, prop.crownRadius * 0.8f, prop.crownRadius,
-                    blend.rock
-                )
-            } else {
-                b.box(
-                    prop.x, prop.y + prop.trunkHeight * 0.5f, prop.z,
-                    prop.crownRadius * 0.55f, prop.trunkHeight * 0.5f, prop.crownRadius * 0.55f,
-                    tint
-                )
+            val tint = when (biome.id) {
+                BiomeId.AUTUMN_VALLEY -> lerpColor(0xa84824, 0xd97706, prop.tint)
+                BiomeId.FROZEN_HIGHLANDS -> lerpColor(0x2f6b5a, 0xdfe9f2, prop.tint * 0.5f)
+                BiomeId.TROPICAL_ISLANDS -> lerpColor(0x28693b, 0x3f9e57, prop.tint)
+                BiomeId.DESERT_CANYON -> lerpColor(0x6b7a3b, 0x9a8c4a, prop.tint * 0.5f)
+                BiomeId.VOLCANIC_LANDS -> lerpColor(0x7a2f1c, 0x2a2226, prop.tint)
+                BiomeId.SKY_KINGDOM -> lerpColor(0x5fe3d0, 0xd6f5f2, prop.tint)
+                else -> lerpColor(blend.foliage, blend.groundPrimary, prop.tint * 0.5f)
+            }
+            when (prop.variant) {
+                PropVariant.BOULDER, PropVariant.ROCK_SPIRE, PropVariant.CRYSTAL -> {
+                    b.cone(
+                        prop.x, prop.y, prop.z,
+                        prop.crownRadius * 0.8f, prop.trunkHeight + prop.crownRadius,
+                        if (prop.variant == PropVariant.CRYSTAL) tint else blend.rock, 4
+                    )
+                }
+                PropVariant.PALM -> {
+                    b.box(
+                        prop.x, prop.y + prop.trunkHeight * 0.5f, prop.z,
+                        prop.trunkRadius, prop.trunkHeight * 0.5f, prop.trunkRadius, 0x6b4a2f
+                    )
+                    b.sphere(
+                        prop.x, prop.y + prop.crownYOffset, prop.z,
+                        prop.crownRadius, prop.crownRadius * 0.35f, prop.crownRadius, tint, 2, 4
+                    )
+                }
+                PropVariant.PINE -> {
+                    b.cone(
+                        prop.x, prop.y + prop.trunkHeight * 0.35f, prop.z,
+                        prop.crownRadius, prop.crownRadius * 2.1f, tint, 5
+                    )
+                }
+                else -> {
+                    b.sphere(
+                        prop.x, prop.y + prop.crownYOffset, prop.z,
+                        prop.crownRadius, prop.crownRadius * 0.9f, prop.crownRadius, tint, 2, 5
+                    )
+                }
             }
         }
         return b.build(program.program)

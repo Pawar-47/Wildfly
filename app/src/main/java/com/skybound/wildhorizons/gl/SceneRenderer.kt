@@ -237,6 +237,17 @@ class SceneRenderer(
             predatorRigs.clear()
             particles?.clear()
             birdRig?.let { }
+            // Snap the chase camera onto the bird so a new run never starts
+            // with the camera still parked in the previous flight.
+            val s = game.flightController.state
+            val fwdX = -sin(s.heading)
+            val fwdZ = -cos(s.heading)
+            camX = s.x - fwdX * 4.6f
+            camY = s.y + 1.25f
+            camZ = s.z - fwdZ * 4.6f
+            camLookX = s.x + fwdX * 26f
+            camLookY = s.y + 0.55f
+            camLookZ = s.z + fwdZ * 26f
         }
 
         // --- simulation -----------------------------------------------------
@@ -314,7 +325,11 @@ class SceneRenderer(
             program.setFloat("uEmissive", 0f)
         }
 
-        // --- actors ---------------------------------------------------------
+        drawPredators(program, dt)
+        drawBlobShadows(program)
+        drawSupportActors(program)
+
+        // --- bird: drawn after the world so nothing can hide it ---------------
         birdRig?.let { rig ->
             val s = game.flightController.state
             val barrel = if (s.evadeType == com.skybound.wildhorizons.core.EvadeType.BARREL_ROLL)
@@ -324,15 +339,21 @@ class SceneRenderer(
                 s.wingPhase, s.wingSweep, s.flapIntensity, barrel
             )
             if (game.status == GameStatus.PLAYING || game.status == GameStatus.PAUSED) {
+                program.setFloat("uDetailStrength", 0f)
+                program.setFloat("uEmissive", 0.12f)
+                // The avatar is always in front of the chase camera: draw it over
+                // the world so foliage or terrain never swallows it.
+                GLES30.glDisable(GLES30.GL_DEPTH_TEST)
                 rig.draw(program)
+                GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+                program.setFloat("uEmissive", 0f)
+                program.setFloat("uDetailStrength", 0.22f)
             } else {
+                GLES30.glDisable(GLES30.GL_DEPTH_TEST)
                 drawMenuBird(rig, program)
+                GLES30.glEnable(GLES30.GL_DEPTH_TEST)
             }
         }
-
-        drawPredators(program, dt)
-        drawBlobShadows(program)
-        drawSupportActors(program)
 
         // --- VFX ------------------------------------------------------------
         drainVfx(particleSystem)
@@ -387,16 +408,14 @@ class SceneRenderer(
             menuHeading = heading
             val terrainH = game.worldGen.sampleTerrainHeight(x, z)
             val y = max(terrainH + 10f, 14f) + sin(t * 0.8f) * 1.4f
-            val fwdX = -sin(heading)
-            val fwdZ = -cos(heading)
-            val narrowPad = if (aspect < 1.25f) (1.25f - aspect) * 1.4f else 0f
-            val camBack = 2.9f + narrowPad
-            camX = x - fwdX * camBack
-            camY = y + 0.5f
-            camZ = z - fwdZ * camBack
-            camLookX = x + fwdX * 42f
-            camLookY = y + 0.24f
-            camLookZ = z + fwdZ * 42f
+            // Slow showcase orbit so the bird silhouette always reads clearly.
+            val orbit = t * 0.32f
+            camX = x + cos(orbit) * 5.2f
+            camY = y + 1.5f
+            camZ = z + sin(orbit) * 5.2f
+            camLookX = x
+            camLookY = y + 0.1f
+            camLookZ = z
             Matrix.setLookAtM(view, 0, camX, camY, camZ, camLookX, camLookY, camLookZ, 0f, 1f, 0f)
             return
         }
@@ -405,10 +424,10 @@ class SceneRenderer(
         val fwdX = -sin(s.heading)
         val fwdZ = -cos(s.heading)
         val narrowPad = if (aspect < 1.25f) (1.25f - aspect) * 1.6f else 0f
-        val back = 3.15f + narrowPad + (if (s.machBoostTimer > 0f) 0.7f else 0f) +
-            s.forwardSpeed * 0.012f
-        val heightOffset = 0.62f + (if (s.isDiving) -0.15f else 0f) +
-            (if (s.isAirbraking) 0.25f else 0f)
+        val back = 4.6f + narrowPad + (if (s.machBoostTimer > 0f) 0.8f else 0f) +
+            s.forwardSpeed * 0.014f
+        val heightOffset = 1.25f + (if (s.isDiving) -0.2f else 0f) +
+            (if (s.isAirbraking) 0.3f else 0f)
 
         val shake = game.shake()
         val shakeX = if (shake > 0f) (Math.random().toFloat() - 0.5f) * shake * 0.9f else 0f
@@ -422,9 +441,9 @@ class SceneRenderer(
         camY += (targetY - camY) * rate
         camZ += (targetZ - camZ) * rate
 
-        val lookX = s.x + fwdX * 36f
-        val lookY = s.y + 0.4f + s.pitch * 8f
-        val lookZ = s.z + fwdZ * 36f
+        val lookX = s.x + fwdX * 26f
+        val lookY = s.y + 0.55f + s.pitch * 8f
+        val lookZ = s.z + fwdZ * 26f
         camLookX += (lookX - camLookX) * rate
         camLookY += (lookY - camLookY) * rate
         camLookZ += (lookZ - camLookZ) * rate
@@ -445,11 +464,15 @@ class SceneRenderer(
         val x = sin(t * 0.08f) * 32f
         val terrainH = game.worldGen.sampleTerrainHeight(x, z)
         val y = max(terrainH + 10f, 14f) + sin(t * 0.8f) * 1.4f
+        program.setFloat("uDetailStrength", 0f)
+        program.setFloat("uEmissive", 0.12f)
         rig.updatePose(
             x, y, z, menuHeading, sin(t * 0.8f) * 0.04f, sin(t * 0.5f) * 0.06f,
             t * 8.5f, 0.55f, 0.55f, 0f
         )
         rig.draw(program)
+        program.setFloat("uEmissive", 0f)
+        program.setFloat("uDetailStrength", 0.22f)
     }
 
     private fun drawPredators(program: ShaderProgram, dt: Float) {

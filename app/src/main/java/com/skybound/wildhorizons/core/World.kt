@@ -381,7 +381,7 @@ class WorldGenerator(seed: Int, private val biomeManager: BiomeManager) {
         val isFinishChunk = distFinish <= CHUNK_SIZE * 0.85f
 
         // 1. Forests, riverside boulders and cliff spires (respecting waterlines & cliffs)
-        val propCount = (38f * clamp(vegetationDensity, 0.3f, 1f)).toInt()
+        val propCount = (56f * clamp(vegetationDensity, 0.3f, 1f)).toInt()
         for (i in 0 until propCount) {
             val px = worldX + rng.next() * CHUNK_SIZE
             val pz = worldZ + rng.next() * CHUNK_SIZE

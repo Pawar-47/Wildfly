@@ -85,6 +85,7 @@ class GameOverlay(context: Context) : View(context) {
     private var touchDownY = 0f
     private var scrolling = false
     private var downOnWidget = false
+    private var widgetOffsetY = 0f
 
     // HUD button hit areas (built while drawing the HUD)
     private val hudButtons = ArrayList<Widget>(8)
@@ -199,9 +200,10 @@ class GameOverlay(context: Context) : View(context) {
     }
 
     private fun widgetAt(x: Float, y: Float): Widget? {
+        val localY = y - widgetOffsetY
         for (i in widgets.indices.reversed()) {
             val w = widgets[i]
-            if (w.rect.contains(x, y)) return w
+            if (w.rect.contains(x, localY)) return w
         }
         return null
     }
@@ -224,6 +226,7 @@ class GameOverlay(context: Context) : View(context) {
         val g = game ?: return
         widgets.clear()
         hudButtons.clear()
+        widgetOffsetY = 0f
 
         when (g.status) {
             GameStatus.MENU -> drawMenu(canvas, g)
@@ -247,9 +250,9 @@ class GameOverlay(context: Context) : View(context) {
     private fun drawMenu(canvas: Canvas, g: Game) {
         val w = width.toFloat()
         val h = height.toFloat()
-        paint.color = Color.argb(150, 6, 12, 20)
+        paint.color = Color.argb(110, 6, 12, 20)
         canvas.drawRect(0f, 0f, w, h, paint)
-        paint.color = Color.argb(70, 20, 40, 60)
+        paint.color = Color.argb(90, 20, 40, 60)
         canvas.drawRect(0f, 0f, w, dp(84f), paint)
 
         if (screen == Screen.TITLE) {
@@ -261,9 +264,10 @@ class GameOverlay(context: Context) : View(context) {
         val headerH = dp(64f)
         drawHeader(canvas, g, margin, headerH)
 
+        widgetOffsetY = headerH + scroll
         canvas.save()
         canvas.translate(0f, headerH + scroll)
-        var y = headerH + dp(8f)
+        var y = dp(8f)
         y = when (screen) {
             Screen.HUB -> hubScreen(canvas, g, margin, y, w)
             Screen.MODES -> modesScreen(canvas, g, margin, y, w)
@@ -693,7 +697,7 @@ class GameOverlay(context: Context) : View(context) {
             paint.color = Color.argb(180, 16, 34, 48)
             rect.set(margin, y, margin + cardW, y + dp(78f))
             canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
-            paint.color = biome.groundPrimary
+            paint.color = opaque(biome.groundPrimary)
             canvas.drawRect(margin, y, margin + dp(6f), y + dp(78f), paint)
             text(
                 (if (found) biome.name else "Uncharted") + (if (locked) "  🔒 ${biome.unlockDistance}m" else ""),
@@ -741,7 +745,7 @@ class GameOverlay(context: Context) : View(context) {
         paint.color = Color.argb(180, 16, 34, 48)
         rect.set(x, y, x + w, y + dp(50f))
         canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
-        paint.color = if (owned) color else Color.argb(120, 90, 110, 125)
+        paint.color = if (owned) opaque(color) else Color.argb(120, 90, 110, 125)
         canvas.drawRoundRect(RectF(x + dp(8f), y + dp(8f), x + dp(44f), y + dp(42f)), dp(10f), dp(10f), paint)
         text(title + if (owned) "" else "  (locked)", x + dp(54f), y + dp(22f), 14f,
             if (owned) 0xf2f7ff.toInt() else 0x9fb6c4.toInt(), Paint.Align.LEFT)
@@ -760,7 +764,7 @@ class GameOverlay(context: Context) : View(context) {
             paint.color = Color.argb(190, 16, 34, 48)
             rect.set(margin, y, margin + cardW, y + dp(spec.let { 104f }))
             canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
-            paint.color = spec.primary
+            paint.color = opaque(spec.primary)
             canvas.drawRect(margin, y, margin + dp(6f), y + dp(104f), paint)
             text(
                 (if (spec.isBoss) "BOSS · " else "") + spec.name,
@@ -1476,9 +1480,9 @@ class GameOverlay(context: Context) : View(context) {
         color: Int, selected: Boolean, action: () -> Unit
     ) {
         rect.set(x, y, x + size, y + size)
-        paint.color = if (selected) 0xffffff else color
+        paint.color = opaque(if (selected) 0xffffff else color)
         canvas.drawRoundRect(rect, dp(8f), dp(8f), paint)
-        paint.color = color
+        paint.color = opaque(color)
         canvas.drawRoundRect(
             RectF(x + dp(3f), y + dp(3f), x + size - dp(3f), y + size - dp(3f)),
             dp(6f), dp(6f), paint
@@ -1504,7 +1508,7 @@ class GameOverlay(context: Context) : View(context) {
         val pillW = dp(48f)
         val pillX = x + w - pillW - dp(12f)
         val pill = RectF(pillX, y + dp(12f), pillX + pillW, y + hgt - dp(12f))
-        paint.color = if (value) 0x38bdf8.toInt() else Color.argb(200, 60, 80, 92)
+        paint.color = if (value) opaque(0x38bdf8) else Color.argb(200, 60, 80, 92)
         canvas.drawRoundRect(pill, dp(10f), dp(10f), paint)
         paint.color = Color.WHITE
         canvas.drawCircle(
@@ -1533,7 +1537,7 @@ class GameOverlay(context: Context) : View(context) {
         paint.color = Color.argb(220, 40, 62, 76)
         canvas.drawRoundRect(RectF(trackL, trackY, trackR, trackY + dp(6f)), dp(3f), dp(3f), paint)
         val frac = ((value - minV) / (maxV - minV)).coerceIn(0f, 1f)
-        paint.color = 0x38bdf8.toInt()
+        paint.color = opaque(0x38bdf8)
         canvas.drawRoundRect(
             RectF(trackL, trackY, trackL + (trackR - trackL) * frac, trackY + dp(6f)),
             dp(3f), dp(3f), paint
@@ -1552,7 +1556,7 @@ class GameOverlay(context: Context) : View(context) {
     ) {
         paint.color = Color.argb(190, 20, 34, 46)
         canvas.drawRoundRect(RectF(x, y, x + w, y + hgt), hgt / 2f, hgt / 2f, paint)
-        paint.color = color
+        paint.color = opaque(color)
         val f = fraction.coerceIn(0f, 1f)
         if (f > 0f) {
             canvas.drawRoundRect(
@@ -1562,15 +1566,17 @@ class GameOverlay(context: Context) : View(context) {
     }
 
     private fun fillRound(canvas: Canvas, r: RectF, color: Int, radius: Float) {
-        paint.color = color
+        paint.color = opaque(color)
         canvas.drawRoundRect(r, radius, radius, paint)
     }
+
+    private fun opaque(color: Int): Int = color or 0xFF000000.toInt()
 
     private fun text(
         value: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align
     ) {
-        textPaint.textSize = dp(size) * textScaleFactor()
-        textPaint.color = color
+        textPaint.textSize = dp(size.coerceAtLeast(10.5f)) * textScaleFactor()
+        textPaint.color = opaque(color)
         textPaint.textAlign = align
         canvas().drawText(value, x, y, textPaint)
     }
