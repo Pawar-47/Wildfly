@@ -1,6 +1,7 @@
 package com.skybound.wildhorizons.gl
 
 import android.opengl.GLES30
+import com.skybound.wildhorizons.core.BiomeBlend
 import com.skybound.wildhorizons.core.BiomeId
 import com.skybound.wildhorizons.core.BiomeManager
 import com.skybound.wildhorizons.core.CHUNK_SIZE
@@ -188,8 +189,9 @@ class TerrainRenderer(
         val blend = biomeManager.sampleBiomeAtXZ(
             data.worldX + CHUNK_SIZE * 0.5f, data.worldZ + CHUNK_SIZE * 0.5f
         )
+        val biome = biomeManager.biomeById(data.biomeId)
         for (prop in data.vegetation) {
-            val tint = lerpColor(blend.foliage, blend.groundPrimary, prop.tint * 0.55f)
+            val tint = biomeFoliage(biome.id, prop.tint, blend)
             when (prop.variant) {
                 PropVariant.BOULDER -> {
                     b.sphere(
@@ -197,17 +199,31 @@ class TerrainRenderer(
                         prop.crownRadius, prop.crownRadius * 0.8f, prop.crownRadius,
                         blend.rock, 4, 6
                     )
+                    if (biome.id == BiomeId.SKY_KINGDOM) {
+                        b.cone(
+                            prop.x, prop.y + prop.crownRadius * 0.7f, prop.z,
+                            prop.crownRadius * 0.35f, prop.crownRadius * 1.5f,
+                            shade(tint, 1.25f), 5
+                        )
+                    }
                 }
                 PropVariant.ROCK_SPIRE, PropVariant.CRYSTAL -> {
                     b.cone(
                         prop.x, prop.y, prop.z, prop.trunkRadius, prop.trunkHeight,
-                        if (prop.variant == PropVariant.CRYSTAL) shade(tint, 1.15f) else blend.rock,
+                        if (prop.variant == PropVariant.CRYSTAL) shade(tint, 1.25f) else blend.rock,
                         6
                     )
                     b.cone(
                         prop.x, prop.y + prop.trunkHeight * 0.55f, prop.z,
                         prop.trunkRadius * 0.6f, prop.crownYOffset, tint, 5
                     )
+                    if (biome.id == BiomeId.VOLCANIC_LANDS) {
+                        // glowing magma seam at the base of basalt spires
+                        b.cone(
+                            prop.x, prop.y + 0.1f, prop.z,
+                            prop.trunkRadius * 0.45f, prop.trunkRadius * 0.9f, 0xf97316, 5
+                        )
+                    }
                 }
                 PropVariant.PALM -> {
                     b.box(
@@ -225,6 +241,12 @@ class TerrainRenderer(
                             tint
                         )
                     }
+                    if (biome.id == BiomeId.TROPICAL_ISLANDS) {
+                        b.sphere(
+                            prop.x, prop.y + prop.crownYOffset - 0.35f, prop.z,
+                            0.42f, 0.42f, 0.42f, 0x9a6b3a, 3, 5
+                        )
+                    }
                 }
                 PropVariant.PINE -> {
                     b.box(
@@ -240,6 +262,14 @@ class TerrainRenderer(
                             prop.crownRadius * (1f - t * 0.22f),
                             prop.crownRadius * 1.9f,
                             shade(tint, 1f - t * 0.06f), 6
+                        )
+                    }
+                    if (biome.id == BiomeId.FROZEN_HIGHLANDS) {
+                        // snow load on the top tier
+                        b.cone(
+                            prop.x, prop.y + prop.trunkHeight * 0.45f + (tiers - 1) * prop.crownRadius * 0.9f,
+                            prop.z, prop.crownRadius * 0.62f, prop.crownRadius * 0.9f,
+                            0xeef6ff, 6
                         )
                     }
                 }
@@ -292,6 +322,26 @@ class TerrainRenderer(
         return b.build(program.program)
     }
 
+    /** Per-biome foliage palette: each biome reads as its own ecosystem. */
+    private fun biomeFoliage(biomeId: BiomeId, tint: Float, blend: BiomeBlend): Int =
+        when (biomeId) {
+            BiomeId.EMERALD_FOREST ->
+                lerpColor(0x1f4d2c, 0x4f8f45, tint)
+            BiomeId.FROZEN_HIGHLANDS ->
+                lerpColor(0x2f6b5a, 0x9ec4b8, tint * 0.8f)
+            BiomeId.DESERT_CANYON ->
+                lerpColor(0x6b7a3b, 0xa89a58, tint * 0.7f)
+            BiomeId.TROPICAL_ISLANDS ->
+                lerpColor(0x1f7a45, 0x4fbf6d, tint)
+            BiomeId.AUTUMN_VALLEY ->
+                lerpColor(0xa84824, 0xe0a23c, tint)
+            BiomeId.VOLCANIC_LANDS ->
+                lerpColor(0x6b2416, 0x2a2226, tint)
+            BiomeId.SKY_KINGDOM ->
+                lerpColor(0x3b8078, 0x9fe8de, tint)
+            else -> lerpColor(blend.foliage, blend.groundPrimary, tint * 0.55f)
+        }
+
     private fun buildLowProps(data: ChunkData): Mesh {
         val b = MeshBuilder()
         val blend = biomeManager.sampleBiomeAtXZ(
@@ -299,15 +349,7 @@ class TerrainRenderer(
         )
         val biome = biomeManager.biomeById(data.biomeId)
         for (prop in data.vegetation) {
-            val tint = when (biome.id) {
-                BiomeId.AUTUMN_VALLEY -> lerpColor(0xa84824, 0xd97706, prop.tint)
-                BiomeId.FROZEN_HIGHLANDS -> lerpColor(0x2f6b5a, 0xdfe9f2, prop.tint * 0.5f)
-                BiomeId.TROPICAL_ISLANDS -> lerpColor(0x28693b, 0x3f9e57, prop.tint)
-                BiomeId.DESERT_CANYON -> lerpColor(0x6b7a3b, 0x9a8c4a, prop.tint * 0.5f)
-                BiomeId.VOLCANIC_LANDS -> lerpColor(0x7a2f1c, 0x2a2226, prop.tint)
-                BiomeId.SKY_KINGDOM -> lerpColor(0x5fe3d0, 0xd6f5f2, prop.tint)
-                else -> lerpColor(blend.foliage, blend.groundPrimary, prop.tint * 0.5f)
-            }
+            val tint = biomeFoliage(biome.id, prop.tint, blend)
             when (prop.variant) {
                 PropVariant.BOULDER, PropVariant.ROCK_SPIRE, PropVariant.CRYSTAL -> {
                     b.cone(
